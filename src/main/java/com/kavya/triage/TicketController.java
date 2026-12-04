@@ -4,90 +4,88 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
 
 @RestController
 @RequestMapping("/tickets")
 public class TicketController {
     private final TriageService triageService;
-    private final AtomicLong ids = new AtomicLong(1);
-    private final Map<Long, Ticket> tickets = new ConcurrentHashMap<>();
-    private final Map<Long, List<AuditEvent>> auditEvents = new ConcurrentHashMap<>();
+    private final TicketRepository ticketRepository;
+    private final AuditEventRepository auditEventRepository;
 
-    public TicketController(TriageService triageService) {
+    public TicketController(TriageService triageService, TicketRepository ticketRepository, AuditEventRepository auditEventRepository) {
         this.triageService = triageService;
+        this.ticketRepository = ticketRepository;
+        this.auditEventRepository = auditEventRepository;
     }
 
     @PostMapping
-    public Ticket create(@RequestBody TicketRequest request) {
+    public TicketResponse create(@RequestBody TicketRequest request) {
         if (request.title() == null || request.title().isBlank() || request.description() == null || request.description().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title and description are required");
         }
-        long id = ids.getAndIncrement();
-        Ticket ticket = new Ticket(id, request.title(), request.description(), request.customerName(), request.module(), "NEW", null);
-        tickets.put(id, ticket);
-        addAudit(id, "CREATED", "Ticket created with status NEW");
-        return ticket;
+        TicketEntity ticket = ticketRepository.save(new TicketEntity(request.title(), request.description(), request.customerName(), request.module(), "NEW"));
+        addAudit(ticket.getId(), "CREATED", "Ticket created with status NEW");
+        return toResponse(ticket);
     }
 
     @GetMapping
-    public List<Ticket> list() {
-        return tickets.values().stream().toList();
+    public List<TicketResponse> list() {
+        return ticketRepository.findAll().stream().map(this::toResponse).toList();
     }
 
     @GetMapping("/{id}")
-    public Ticket get(@PathVariable long id) {
-        return findTicket(id);
+    public TicketResponse get(@PathVariable long id) {
+        return toResponse(findTicket(id));
     }
 
     @PostMapping("/{id}/triage")
-    public Ticket triage(@PathVariable long id) {
-        Ticket ticket = findTicket(id);
-        TriageService.TriageResult result = triageService.triage(ticket.title(), ticket.description());
-        Ticket updated = new Ticket(ticket.id(), ticket.title(), ticket.description(), ticket.customerName(), ticket.module(), "TRIAGED", result);
-        tickets.put(id, updated);
+    public TicketResponse triage(@PathVariable long id) {
+        TicketEntity ticket = findTicket(id);
+        TriageService.TriageResult result = triageService.triage(ticket.getTitle(), ticket.getDescription());
+        ticket.applyTriage(result);
+        TicketEntity saved = ticketRepository.save(ticket);
         addAudit(id, "TRIAGED", "Category=" + result.category() + ", priority=" + result.priority() + ", source=" + result.source());
-        return updated;
+        return toResponse(saved);
     }
 
     @PatchMapping("/{id}/status")
-    public Ticket updateStatus(@PathVariable long id, @RequestBody StatusRequest request) {
+    public TicketResponse updateStatus(@PathVariable long id, @RequestBody StatusRequest request) {
         if (request.status() == null || request.status().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is required");
         }
-        Ticket ticket = findTicket(id);
-        Ticket updated = new Ticket(ticket.id(), ticket.title(), ticket.description(), ticket.customerName(), ticket.module(), request.status(), ticket.triageResult());
-        tickets.put(id, updated);
+        TicketEntity ticket = findTicket(id);
+        ticket.setStatus(request.status());
+        TicketEntity saved = ticketRepository.save(ticket);
         addAudit(id, "STATUS_CHANGED", "Status changed to " + request.status());
-        return updated;
+        return toResponse(saved);
     }
 
     @GetMapping("/{id}/audit")
-    public List<AuditEvent> audit(@PathVariable long id) {
+    public List<AuditResponse> audit(@PathVariable long id) {
         findTicket(id);
-        return auditEvents.getOrDefault(id, List.of());
+        return auditEventRepository.findByTicketIdOrderByIdAsc(id).stream()
+                .map(event -> new AuditResponse(event.getEventType(), event.getDetail(), event.getCreatedAt().toString()))
+                .toList();
     }
 
-    private Ticket findTicket(long id) {
-        Ticket ticket = tickets.get(id);
-        if (ticket == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ticket not found");
-        }
-        return ticket;
+    private TicketEntity findTicket(long id) {
+        return ticketRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ticket not found"));
     }
 
     private void addAudit(long ticketId, String eventType, String detail) {
-        auditEvents.computeIfAbsent(ticketId, key -> new CopyOnWriteArrayList<>())
-                .add(new AuditEvent(eventType, detail, Instant.now().toString()));
+        auditEventRepository.save(new AuditEventEntity(ticketId, eventType, detail));
+    }
+
+    private TicketResponse toResponse(TicketEntity ticket) {
+        TriageService.TriageResult triageResult = ticket.getTriageCategory() == null ? null :
+                new TriageService.TriageResult(ticket.getTriageCategory(), ticket.getTriagePriority(), ticket.getTriageNextAction(), ticket.getTriageSource());
+        return new TicketResponse(ticket.getId(), ticket.getTitle(), ticket.getDescription(), ticket.getCustomerName(), ticket.getModule(), ticket.getStatus(), triageResult);
     }
 
     public record TicketRequest(String title, String description, String customerName, String module) {}
     public record StatusRequest(String status) {}
-    public record AuditEvent(String eventType, String detail, String createdAt) {}
-    public record Ticket(long id, String title, String description, String customerName, String module, String status, TriageService.TriageResult triageResult) {}
+    public record AuditResponse(String eventType, String detail, String createdAt) {}
+    public record TicketResponse(long id, String title, String description, String customerName, String module, String status, TriageService.TriageResult triageResult) {}
 }

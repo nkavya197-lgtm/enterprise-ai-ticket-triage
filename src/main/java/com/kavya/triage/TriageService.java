@@ -15,11 +15,11 @@ public class TriageService {
         if (text.contains("invoice") || text.contains("billing")) {
             return new TriageResult("Billing", "MEDIUM", "Compare invoice calculation inputs with order summary and tax rules.", "RULE");
         }
-        if (text.contains("slow") || text.contains("timeout") || text.contains("report")) {
-            return new TriageResult("Performance", "MEDIUM", "Check slow queries, indexes, and API latency before escalation.", "RULE");
-        }
         if (text.contains("access") || text.contains("dashboard") || text.contains("permission")) {
             return new TriageResult("Access", "MEDIUM", "Verify user role, approval status, and dashboard permissions.", "RULE");
+        }
+        if (text.contains("slow") || text.contains("timeout") || text.contains("monthly report")) {
+            return new TriageResult("Performance", "MEDIUM", "Check slow queries, indexes, and API latency before escalation.", "RULE");
         }
         return new TriageResult("General", "MEDIUM", "Collect logs, reproduce the issue, and route to the module owner.", "RULE");
     }

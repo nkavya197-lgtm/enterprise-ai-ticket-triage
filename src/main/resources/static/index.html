@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enterprise AI Ticket Triage & UAT Console</title>
+  <style>
+    :root { color-scheme: light; --bg:#f4f6f8; --card:#fff; --text:#17202a; --muted:#64748b; --line:#dbe3ea; --accent:#2563eb; --accent2:#0f766e; --warn:#b45309; --danger:#b91c1c; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+    header { background:#0f172a; color:white; padding:28px 20px; }
+    .wrap { max-width:1180px; margin:0 auto; padding:0 18px; }
+    header h1 { margin:0 0 8px; font-size:clamp(26px,4vw,42px); letter-spacing:-.03em; }
+    header p { margin:0; color:#cbd5e1; max-width:820px; line-height:1.5; }
+    main { padding:24px 0 40px; }
+    .grid { display:grid; grid-template-columns: 380px 1fr; gap:18px; align-items:start; }
+    @media (max-width: 860px) { .grid { grid-template-columns:1fr; } }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:0 10px 28px rgba(15,23,42,.06); }
+    .card h2 { margin:0 0 14px; font-size:19px; }
+    label { display:block; font-size:13px; font-weight:700; color:#334155; margin:12px 0 6px; }
+    input, textarea, select { width:100%; border:1px solid var(--line); border-radius:12px; padding:11px 12px; font:inherit; background:white; }
+    textarea { min-height:92px; resize:vertical; }
+    button { border:0; border-radius:999px; padding:10px 14px; font-weight:800; cursor:pointer; background:var(--accent); color:white; }
+    button.secondary { background:#e2e8f0; color:#0f172a; }
+    button.teal { background:var(--accent2); }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+    .status { min-height:22px; color:var(--muted); font-size:14px; margin-top:10px; }
+    .ticket { border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; background:#fbfdff; }
+    .ticket h3 { margin:0 0 6px; font-size:17px; }
+    .meta { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+    .pill { display:inline-flex; align-items:center; border-radius:999px; padding:4px 9px; background:#e0e7ff; color:#1e3a8a; font-size:12px; font-weight:800; }
+    .pill.high { background:#fee2e2; color:var(--danger); }
+    .pill.medium { background:#fef3c7; color:var(--warn); }
+    .pill.status { background:#dcfce7; color:#166534; }
+    .muted { color:var(--muted); }
+    .audit { margin-top:12px; border-top:1px dashed var(--line); padding-top:10px; font-size:14px; }
+    .audit li { margin:6px 0; }
+    .empty { color:var(--muted); border:1px dashed var(--line); border-radius:16px; padding:18px; text-align:center; }
+    .toolbar { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Enterprise AI Ticket Triage & UAT Console</h1>
+      <p>Create support tickets, run triage, update status, and review audit history in one working console.</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="grid">
+      <section class="card" aria-labelledby="create-title">
+        <h2 id="create-title">Create ticket</h2>
+        <label for="title">Title</label>
+        <input id="title" value="Users cannot login after password reset">
+        <label for="description">Description</label>
+        <textarea id="description">Multiple users fail login after OTP during password reset.</textarea>
+        <label for="customer">Customer</label>
+        <input id="customer" value="Demo Retail Client">
+        <label for="module">Module</label>
+        <select id="module">
+          <option>Authentication</option><option>Payments</option><option>Billing</option><option>Access</option><option>Performance</option><option>General</option>
+        </select>
+        <div class="actions">
+          <button id="createBtn">Create ticket</button>
+          <button class="secondary" id="sampleBtn" type="button">Load payment sample</button>
+        </div>
+        <div class="status" id="formStatus" role="status"></div>
+      </section>
+      <section class="card" aria-labelledby="tickets-title">
+        <div class="toolbar">
+          <h2 id="tickets-title">Tickets</h2>
+          <button class="secondary" id="refreshBtn" type="button">Refresh</button>
+        </div>
+        <div id="tickets"></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const ticketsEl = $('tickets');
+    const formStatus = $('formStatus');
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+      if (!res.ok) throw new Error(await res.text() || `Request failed: ${res.status}`);
+      return res.status === 204 ? null : res.json();
+    }
+    function pill(text, cls='') { const s=document.createElement('span'); s.className=`pill ${cls}`; s.textContent=text; return s; }
+    function button(text, cls, onClick) { const b=document.createElement('button'); b.type='button'; b.className=cls; b.textContent=text; b.addEventListener('click', onClick); return b; }
+
+    async function loadTickets() {
+      ticketsEl.textContent = 'Loading tickets...';
+      try {
+        const tickets = await api('/tickets');
+        renderTickets(tickets);
+      } catch (e) { ticketsEl.textContent = `Could not load tickets: ${e.message}`; }
+    }
+    function renderTickets(tickets) {
+      ticketsEl.replaceChildren();
+      if (!tickets.length) { const d=document.createElement('div'); d.className='empty'; d.textContent='No tickets yet. Create one from the form.'; ticketsEl.append(d); return; }
+      tickets.sort((a,b)=>a.id-b.id).forEach(ticket => ticketsEl.append(renderTicket(ticket)));
+    }
+    function renderTicket(ticket) {
+      const card=document.createElement('article'); card.className='ticket';
+      const h=document.createElement('h3'); h.textContent=`#${ticket.id} ${ticket.title}`;
+      const desc=document.createElement('p'); desc.className='muted'; desc.textContent=ticket.description;
+      const meta=document.createElement('div'); meta.className='meta';
+      meta.append(pill(ticket.status,'status'), pill(ticket.module || 'General'));
+      if (ticket.triageResult) {
+        meta.append(pill(ticket.triageResult.category), pill(ticket.triageResult.priority, ticket.triageResult.priority.toLowerCase()), pill(`Source: ${ticket.triageResult.source}`));
+      }
+      const next=document.createElement('p');
+      next.textContent = ticket.triageResult ? `Next action: ${ticket.triageResult.nextAction}` : 'Next action: run triage to classify this ticket.';
+      const actions=document.createElement('div'); actions.className='actions';
+      actions.append(
+        button('Run triage','teal', async()=>{ await api(`/tickets/${ticket.id}/triage`, {method:'POST'}); await loadTickets(); }),
+        button('Mark in progress','secondary', async()=>{ await api(`/tickets/${ticket.id}/status`, {method:'PATCH', body:JSON.stringify({status:'IN_PROGRESS'})}); await loadTickets(); }),
+        button('Resolve','secondary', async()=>{ await api(`/tickets/${ticket.id}/status`, {method:'PATCH', body:JSON.stringify({status:'RESOLVED'})}); await loadTickets(); }),
+        button('View audit','secondary', async()=>{ await showAudit(ticket.id, card); })
+      );
+      card.append(h, desc, meta, next, actions);
+      return card;
+    }
+    async function showAudit(id, card) {
+      card.querySelector('.audit')?.remove();
+      const events = await api(`/tickets/${id}/audit`);
+      const box=document.createElement('div'); box.className='audit';
+      const title=document.createElement('strong'); title.textContent='Audit history'; box.append(title);
+      const ul=document.createElement('ul');
+      events.forEach(ev=>{ const li=document.createElement('li'); li.textContent=`${ev.eventType}: ${ev.detail}`; ul.append(li); });
+      box.append(ul); card.append(box);
+    }
+    $('createBtn').addEventListener('click', async()=>{
+      formStatus.textContent='Creating ticket...';
+      try {
+        const ticket=await api('/tickets', {method:'POST', body:JSON.stringify({title:$('title').value, description:$('description').value, customerName:$('customer').value, module:$('module').value})});
+        formStatus.textContent=`Ticket #${ticket.id} created.`;
+        await loadTickets();
+      } catch(e) { formStatus.textContent=`Create failed: ${e.message}`; }
+    });
+    $('sampleBtn').addEventListener('click', ()=>{
+      $('title').value='Payment status not updating';
+      $('description').value='Payment succeeded but order status remains pending.';
+      $('customer').value='Demo Ecommerce Client';
+      $('module').value='Payments';
+    });
+    $('refreshBtn').addEventListener('click', loadTickets);
+    loadTickets();
+  </script>
+</body>
+</html>

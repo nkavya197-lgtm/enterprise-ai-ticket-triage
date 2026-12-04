@@ -10,8 +10,8 @@
 | UAT-06 | Payment status pending | Category Payments, Priority High | Payments / HIGH | Pass |
 
 ## Go-live checklist
-- [ ] Ticket creation validates required fields
-- [ ] Triage result is saved with source = RULE or GEMINI
-- [ ] Audit event is created for create, triage, and status change
-- [ ] Fallback works when Gemini key is missing
-- [ ] Demo uses sample tickets only
+- [x] Ticket creation validates required fields
+- [x] Triage result is saved with source = RULE or GEMINI
+- [x] Audit event is created for create, triage, and status change
+- [x] Fallback works when Gemini key is missing
+- [x] Demo uses sample tickets only

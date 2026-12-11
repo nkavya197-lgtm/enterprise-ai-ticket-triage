@@ -1,10 +1,35 @@
 package com.kavya.triage;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
 
 @Service
 public class TriageService {
+    private static final Logger log = LoggerFactory.getLogger(TriageService.class);
+
+    private final GeminiTriageClient gemini;
+
+    public TriageService(GeminiTriageClient gemini) {
+        this.gemini = gemini;
+    }
+
     public TriageResult triage(String title, String description) {
+        try {
+            Optional<TriageResult> ai = gemini.triage(title, description);
+            if (ai.isPresent()) {
+                log.info("Triaged by Gemini: {} / {}", ai.get().category(), ai.get().priority());
+                return ai.get();
+            }
+        } catch (Exception e) {
+            log.warn("Gemini triage failed, falling back to rules: {}", e.getMessage());
+        }
+        return ruleTriage(title, description);
+    }
+
+    private TriageResult ruleTriage(String title, String description) {
         String text = (title + " " + description).toLowerCase();
         if (text.contains("login") || text.contains("otp") || text.contains("password")) {
             return new TriageResult("Authentication", "HIGH", "Check identity logs, OTP flow, and recent password-reset changes.", "RULE");

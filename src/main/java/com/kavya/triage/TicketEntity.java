@@ -57,7 +57,7 @@ public class TicketEntity {
     public void applyTriage(TriageService.TriageResult result) {
         this.triageCategory = result.category();
         this.triagePriority = result.priority();
-        this.triageNextAction = result.nextAction();
+        this.triageNextAction = result.suggestedAction();
         this.triageSource = result.source();
         this.status = "TRIAGED";
     }

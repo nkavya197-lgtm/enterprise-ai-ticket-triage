@@ -111,7 +111,7 @@
         meta.append(pill(ticket.triageResult.category), pill(ticket.triageResult.priority, ticket.triageResult.priority.toLowerCase()), pill(`Source: ${ticket.triageResult.source}`));
       }
       const next=document.createElement('p');
-      next.textContent = ticket.triageResult ? `Next action: ${ticket.triageResult.nextAction}` : 'Next action: run triage to classify this ticket.';
+      next.textContent = ticket.triageResult ? `Next action: ${ticket.triageResult.suggestedAction}` : 'Next action: run triage to classify this ticket.';
       const actions=document.createElement('div'); actions.className='actions';
       actions.append(
         button('Run triage','teal', async()=>{ await api(`/tickets/${ticket.id}/triage`, {method:'POST'}); await loadTickets(); }),

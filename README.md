@@ -8,7 +8,7 @@ Enterprise support teams spend time manually reading tickets, deciding priority,
 ## Current scope
 - Create, list, and view tickets through REST APIs
 - Validate required ticket fields before creation
-- Rule-based triage with source recorded as `RULE`
+- Gemini AI triage with rule-based fallback; the triage source is recorded as `GEMINI` or `RULE`. Set `GEMINI_API_KEY` to enable Gemini; without it the app still works on rules alone.
 - Update ticket status through an API endpoint
 - Record audit events for create, triage, and status change
 - SQL schema included for tickets, triage results, and audit events
@@ -23,7 +23,7 @@ Enterprise support teams spend time manually reading tickets, deciding priority,
 - `GET /tickets/{id}/audit` - view audit events for a ticket
 
 ## Run locally
-Open the project in VS Code and run `TicketTriageApplication.java`. The local profile uses H2 in-memory configuration, so no MySQL password is needed for the demo run.
+Open the project in VS Code and run `TicketTriageApplication.java`. The local profile uses an H2 file database under `./data`, so tickets persist across local restarts without a local PostgreSQL install.
 
 ## Demo flow
 1. Create a login/OTP ticket.
@@ -33,3 +33,13 @@ Open the project in VS Code and run `TicketTriageApplication.java`. The local pr
 
 ## UAT
 See `docs/uat-cases.md`. UAT-01 to UAT-06 are marked Pass with actual outputs recorded.
+
+## Deployment
+The app is PostgreSQL-ready through JPA. For a hosted deployment, set:
+
+- `DB_URL=jdbc:postgresql://<host>:<port>/<database>`
+- `DB_USERNAME=<database user>`
+- `DB_PASSWORD=<database password>`
+- `PORT=<platform port>` if the host provides one
+
+Local runs default to an H2 file database under `./data`, so tickets persist across local restarts without a local PostgreSQL install. A `Dockerfile` is included for container-based hosts.

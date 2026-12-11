@@ -52,7 +52,7 @@ public class GeminiTriageClient {
                     "contents", List.of(Map.of(
                             "parts", List.of(Map.of("text", prompt)))));
             String response = restClient.post()
-                    .uri("/v1beta/models/gemini-2.0-flash:generateContent?key={key}", apiKey)
+                    .uri("/v1beta/models/gemini-3.8-flash:generateContent?key={key}", apiKey)
                     .body(body)
                     .retrieve()
                     .body(String.class);

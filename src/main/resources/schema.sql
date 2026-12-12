@@ -27,3 +27,13 @@ CREATE TABLE audit_events (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (ticket_id) REFERENCES tickets(id)
 );
+
+-- Application users (seeded on startup by UserSeeder; passwords BCrypt-hashed).
+-- Table is created/managed by JPA (ddl-auto=update); shown here for reference.
+CREATE TABLE app_users (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  username VARCHAR(60) NOT NULL UNIQUE,
+  password_hash VARCHAR(100) NOT NULL,
+  role VARCHAR(20) NOT NULL, -- ADMIN | AGENT | USER
+  enabled BOOLEAN NOT NULL DEFAULT TRUE
+);

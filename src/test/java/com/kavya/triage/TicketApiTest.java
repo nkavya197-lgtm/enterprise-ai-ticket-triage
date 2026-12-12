@@ -40,6 +40,24 @@ class TicketApiTest {
     }
 
     @Test
+    @WithMockUser(username = "user", roles = "USER")
+    void unfilteredListWithNoParamsReturnsTickets() throws Exception {
+        // Regression: GET /tickets with no search/filter params must not error.
+        // The old JPQL (:param IS NULL OR ...) query failed on PostgreSQL
+        // because it cannot infer the type of null-bound parameters.
+        createTicket("Unfiltered list regression", "Visible with no filters");
+        mvc.perform(get("/tickets"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", not(empty())))
+                .andExpect(jsonPath("$.totalElements", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.page").value(0));
+        mvc.perform(get("/tickets").param("search", "").param("category", "")
+                        .param("priority", "").param("status", "").param("source", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", not(empty())));
+    }
+
+    @Test
     @WithMockUser(username = "agent", roles = "AGENT")
     void agentCanTriageWithRuleFallbackAndFilterByCategory() throws Exception {
         String id = createTicket("Payment stuck", "Checkout payment pending");
